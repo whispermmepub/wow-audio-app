@@ -1,8 +1,8 @@
-name: Build WoW Audio v1.9.1 Nilar Thiha Studio Reader
+name: Build WoW Audio v1.10.0 Nara Offline Reader
 
 on:
   push:
-    branches: [main, 'rebuild/**', 'feature/**', 'fix/**']
+    branches: [main, 'rebuild/**', 'feature/**', 'fix/**', 'work/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -31,111 +31,50 @@ jobs:
       - name: Install Android 16 SDK
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"'
 
-      - name: Fetch pinned offline Burmese fallback
-        run: bash tools/fetch_offline_tts.sh
-
-      - name: Smoke-test offline Burmese fallback
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m pip install --disable-pip-version-check --quiet "sherpa-onnx==1.13.7"
-          python3 - <<'PY'
-          import sherpa_onnx
-          model = "app/src/main/assets/tts/mya/model.onnx"
-          tokens = "app/src/main/assets/tts/mya/tokens.txt"
-          config = sherpa_onnx.OfflineTtsConfig(
-              model=sherpa_onnx.OfflineTtsModelConfig(
-                  vits=sherpa_onnx.OfflineTtsVitsModelConfig(model=model, tokens=tokens, data_dir=""),
-                  num_threads=2, debug=False, provider="cpu"),
-              max_num_sentences=1)
-          assert config.validate()
-          tts = sherpa_onnx.OfflineTts(config)
-          audio = tts.generate("မင်္ဂလာပါ မြန်မာနိုင်ငံ", sid=0, speed=1.0)
-          samples = list(audio.samples)
-          assert int(audio.sample_rate) > 0 and len(samples) > 1000
-          assert max(abs(float(x)) for x in samples) > 0.00010
-          PY
-
-      - name: Smoke-test Nilar and Thiha natural online voices
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m pip install --disable-pip-version-check --quiet "edge-tts==7.2.8"
-          edge-tts --list-voices > /tmp/voices.txt
-          grep -q 'my-MM-NilarNeural' /tmp/voices.txt
-          grep -q 'my-MM-ThihaNeural' /tmp/voices.txt
-          edge-tts --voice my-MM-NilarNeural --text 'မင်္ဂလာပါ။ WoW Audio မှ ကြိုဆိုပါတယ်။' --write-media /tmp/nilar.mp3
-          edge-tts --voice my-MM-ThihaNeural --text 'မင်္ဂလာပါ။ WoW Audio မှ ကြိုဆိုပါတယ်။' --write-media /tmp/thiha.mp3
-          test "$(stat -c%s /tmp/nilar.mp3)" -gt 3000
-          test "$(stat -c%s /tmp/thiha.mp3)" -gt 3000
-
-      - name: Verify final studio-reader contract
+      - name: Verify Nara-only contract
         shell: bash
         run: |
           set -euo pipefail
           grep -q "applicationId 'com.whisper.wowaudio'" app/build.gradle
           grep -q "applicationIdSuffix '.standalone'" app/build.gradle
           grep -q "minSdk 24" app/build.gradle
-          grep -q "versionCode 16" app/build.gradle
-          grep -q "versionName '1.9.1'" app/build.gradle
-          grep -q 'burmese-prosody-v8-studio-reader' app/src/main/java/com/whisper/wowaudio/BurmeseProsody.java
+          grep -q "versionCode 17" app/build.gradle
+          grep -q "versionName '1.10.0'" app/build.gradle
+          grep -q 'YeeNyunn/nara-mini-v1' app/src/main/java/com/whisper/wowaudio/NaraVoiceCatalog.java
           grep -q 'naturalBurmesePhraseBreak' app/src/main/java/com/whisper/wowaudio/TtsText.java
-          grep -q 'removesEveryStandaloneOrRepeatedNArtifactShape' app/src/test/java/com/whisper/wowaudio/TtsTextTest.java
-          grep -q 'removesFullWidthNNoiseAndTightensBurmesePunctuationSpacing' app/src/test/java/com/whisper/wowaudio/TtsTextTest.java
-          grep -q 'my-MM-NilarNeural' app/src/main/java/com/whisper/wowaudio/EdgeMyanmarTtsClient.java
-          grep -q 'my-MM-ThihaNeural' app/src/main/java/com/whisper/wowaudio/EdgeMyanmarTtsClient.java
-          grep -q 'voiceRateOffset' app/src/main/java/com/whisper/wowaudio/EdgeMyanmarTtsClient.java
-          grep -q 'VIEW_SMALL_LIST' app/src/main/java/com/whisper/wowaudio/LibraryActivity.java
-          grep -q 'VIEW_SMALL_GRID' app/src/main/java/com/whisper/wowaudio/LibraryActivity.java
-          test -s app/src/main/assets/tts/mya/model.onnx
-          test -s app/src/main/assets/tts/mya/tokens.txt
-          test -s app/libs/sherpa-onnx-1.13.7.aar
-          if unzip -l app/libs/sherpa-onnx-1.13.7.aar | grep -q 'libonnxruntime.so'; then
-            echo 'Sherpa AAR still contains duplicate libonnxruntime.so' >&2
+          test -s app/src/main/assets/nara_frontend/lexicon_exceptions.tsv
+          test -s app/src/main/assets/nara_frontend/mined_rules.tsv
+          test -s app/src/main/assets/nara-mini/LICENSE
+          # No removed speech engine may return to app code or UI.
+          if grep -rniE 'nilar|thiha|gemini|sherpa|mms-tts' app/src/main/java app/src/main/AndroidManifest.xml; then
+            echo 'Removed speech engine reference found' >&2
             exit 1
           fi
           git diff --check
 
-      - name: Test speech cleanup and prosody, build and lint
+      - name: Unit tests, build and lint
         shell: bash
         run: |
           set -euo pipefail
-          gradle :app:testDebugUnitTest --tests com.whisper.wowaudio.TtsTextTest --tests com.whisper.wowaudio.BurmeseProsodyTest --stacktrace
+          gradle :app:testDebugUnitTest --stacktrace
           gradle :app:assembleDebug :app:assembleRelease :app:lintRelease --stacktrace
 
-      - name: Verify APK identity and fallback assets
+      - name: Verify APK identity and Nara assets
         shell: bash
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
           "$AAPT" dump badging "$APK" | grep -q "package: name='com.whisper.wowaudio.standalone'"
-          "$AAPT" dump badging "$APK" | grep -q "versionCode='16'"
-          "$AAPT" dump badging "$APK" | grep -q "versionName='1.9.1'"
+          "$AAPT" dump badging "$APK" | grep -q "versionCode='17'"
+          "$AAPT" dump badging "$APK" | grep -q "versionName='1.10.0'"
           "$AAPT" dump badging "$APK" | grep -q "sdkVersion:'24'"
           "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
-          unzip -l "$APK" | grep -q 'assets/tts/mya/model.onnx'
-          unzip -l "$APK" | grep -q 'assets/tts/mya/tokens.txt'
-          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libsherpa-onnx-jni.so'
+          unzip -l "$APK" | grep -q 'assets/nara_frontend/lexicon_exceptions.tsv'
+          unzip -l "$APK" | grep -q 'assets/nara-mini/LICENSE'
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libonnxruntime.so'
           test "$(unzip -l "$APK" | grep -c 'lib/arm64-v8a/libonnxruntime.so')" -eq 1
           ls -lh "$APK"
-
-      - name: Export apksigner utility for local private-key signing
-        shell: bash
-        run: |
-          set -euo pipefail
-          SIGNER_JAR=$(find "$ANDROID_HOME/build-tools" -type f -path '*/lib/apksigner.jar' | sort -V | tail -n 1)
-          test -s "$SIGNER_JAR"
-          cp "$SIGNER_JAR" /tmp/apksigner.jar
-
-      - name: Upload apksigner utility
-        uses: actions/upload-artifact@v4
-        with:
-          name: WoW-Audio-apksigner-tool
-          path: /tmp/apksigner.jar
-          retention-days: 1
-          if-no-files-found: error
 
       - name: Decode permanent update keystore
         if: env.WOW_AUDIO_KEYSTORE_B64 != ''
@@ -151,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           UNSIGNED=app/build/outputs/apk/release/app-release-unsigned.apk
-          SIGNED=app/build/outputs/apk/release/WoW-Audio-v1.9.1-Nilar-Thiha-UPDATE.apk
+          SIGNED=app/build/outputs/apk/release/WoW-Audio-v1.10.0-Nara-UPDATE.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           "$APKSIGNER" sign --ks /tmp/WoW-Audio-update-key.jks --ks-key-alias "$WOW_AUDIO_KEY_ALIAS" --ks-pass env:WOW_AUDIO_STORE_PASSWORD --key-pass env:WOW_AUDIO_KEY_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "$SIGNED" "$UNSIGNED"
           "$APKSIGNER" verify --verbose --print-certs "$SIGNED" | tee /tmp/apksigner.txt
@@ -161,15 +100,15 @@ jobs:
         if: env.WOW_AUDIO_KEYSTORE_B64 != ''
         uses: actions/upload-artifact@v4
         with:
-          name: WoW-Audio-v1.9.1-Nilar-Thiha-UPDATE
-          path: app/build/outputs/apk/release/WoW-Audio-v1.9.1-Nilar-Thiha-UPDATE.apk
+          name: WoW-Audio-v1.10.0-Nara-UPDATE
+          path: app/build/outputs/apk/release/WoW-Audio-v1.10.0-Nara-UPDATE.apk
           retention-days: 7
           if-no-files-found: error
 
-      - name: Upload standalone final APK
+      - name: Upload standalone test APK
         uses: actions/upload-artifact@v4
         with:
-          name: WoW-Audio-v1.9.1-Nilar-Thiha-STANDALONE
+          name: WoW-Audio-v1.10.0-Nara-STANDALONE
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 3
           if-no-files-found: error
@@ -177,7 +116,7 @@ jobs:
       - name: Upload unsigned production release
         uses: actions/upload-artifact@v4
         with:
-          name: WoW-Audio-v1.9.1-Nilar-Thiha-release-unsigned
+          name: WoW-Audio-v1.10.0-Nara-release-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           retention-days: 3
           if-no-files-found: error
