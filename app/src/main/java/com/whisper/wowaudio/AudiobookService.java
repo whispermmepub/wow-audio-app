@@ -26,8 +26,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Audiobook service: one logical book timeline, cached speech segments, Edge/Gemini/offline
- * voice engines, exact per-segment resume, book scrub, live speed/tone/volume, and controls.
+ * Audiobook service: one logical book timeline, cached speech segments, the offline
+ * Nara voice engine, exact per-segment resume, book scrub, live speed/tone/volume,
+ * and controls. Nara is the only speech engine.
  */
 public final class AudiobookService extends Service {
     static final String ACTION_PLAY_BOOK = "com.whisper.wowaudio.v2.PLAY_BOOK";
@@ -82,45 +83,27 @@ public final class AudiobookService extends Service {
     private volatile float activePlaybackPitch = 1.0f;
     private volatile int activeVolumeBoostMb = 300;
     private volatile BurmeseProsody.Profile activeProsody = BurmeseProsody.neutral();
-    private volatile long edgeRetryAfterMs;
-    private volatile long geminiRetryAfterMs;
 
-    private EdgeMyanmarTtsClient edgeTts;
-    private GeminiTtsClient geminiTts;
-    private MmsMyanmarTtsEngine offlineTts;
-    private F5LocalTtsEngine f5Tts;
+    // Lazily created Nara synthesizer for one voice; guarded by synthesisLock.
+    private NaraMixedSpeechSynthesizer naraTts;
+    private String naraVoiceId;
 
     private static final class Profile {
-        final String engine;
-        final String edgeVoice;
-        final String geminiModel;
-        final String geminiVoice;
-        final String geminiStyle;
-        final float speed;
+        final String voiceId; // null when no Nara voice is installed yet
 
-        Profile(String engine, String edgeVoice, String geminiModel,
-                String geminiVoice, String geminiStyle, float speed) {
-            this.engine = engine;
-            this.edgeVoice = edgeVoice;
-            this.geminiModel = geminiModel;
-            this.geminiVoice = geminiVoice;
-            this.geminiStyle = geminiStyle;
-            this.speed = speed;
+        Profile(String voiceId) {
+            this.voiceId = voiceId;
         }
 
         String label() {
-            if (VoiceSettings.ENGINE_GEMINI.equals(engine)) return "Gemini • " + geminiVoice;
-            if (VoiceSettings.ENGINE_F5.equals(engine)) return "F5 Myanmar • Default";
-            if (VoiceSettings.ENGINE_OFFLINE.equals(engine)) return "Offline Burmese";
-            return EdgeMyanmarTtsClient.VOICE_THIHA.equals(edgeVoice) ? "Thiha" : "Nilar";
+            NaraVoiceCatalog.Voice voice = NaraVoiceCatalog.find(voiceId);
+            return voice == null ? "Nara" : "Nara \u2022 " + voice.displayName;
         }
     }
 
     @Override public void onCreate() {
         super.onCreate();
         createChannel();
-        edgeTts = new EdgeMyanmarTtsClient();
-        geminiTts = new GeminiTtsClient();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -183,17 +166,8 @@ public final class AudiobookService extends Service {
         Future<?> future = prefetchFuture;
         if (future != null) future.cancel(true);
         prefetchExecutor.shutdownNow();
-        try { if (edgeTts != null) edgeTts.close(); } catch (Throwable ignored) { }
-        try { if (geminiTts != null) geminiTts.close(); } catch (Throwable ignored) { }
         synchronized (synthesisLock) {
-            if (offlineTts != null) {
-                try { offlineTts.close(); } catch (Throwable ignored) { }
-                offlineTts = null;
-            }
-            if (f5Tts != null) {
-                try { f5Tts.close(); } catch (Throwable ignored) { }
-                f5Tts = null;
-            }
+            closeNaraLocked();
         }
         super.onDestroy();
     }
@@ -222,6 +196,16 @@ public final class AudiobookService extends Service {
         activeProfile = profileFromSettings();
         if (target == null) {
             broadcast("Book not found.", false);
+            stopSelf();
+            return;
+        }
+        if (activeProfile.voiceId == null) {
+            // No Nara voice downloaded yet: never crash, guide the user to Settings.
+            startForeground(NOTIFICATION_ID,
+                    notification("Nara voice download လိုပါတယ် • Settings မှာ download လုပ်ပါ", false));
+            broadcast("Nara အသံ download လုပ်ဖို့ လိုပါတယ်။ Settings \u2192 Nara Voice မှာ "
+                    + "အသံတစ်ခု download လုပ်ပါ (တစ်ခုကို 173 MB ခန့်၊ ပြီးရင် offline ရပါတယ်)။", false);
+            stopForeground(false);
             stopSelf();
             return;
         }
@@ -304,135 +288,144 @@ public final class AudiobookService extends Service {
 
     private File ensureAudio(BookStore.Book book, int index, String text, Profile profile,
                              boolean allowFallback, long token) throws Exception {
-        // Never cross-read a different Edge voice. The requested profile is authoritative for the
-        // whole session, and its cache path is voice-specific. If the selected Edge voice cannot
-        // be produced, use the offline fallback rather than substituting another Nilar/Thiha cache.
-        File requested = AudioCache.existing(book, index, profile.engine, profile.edgeVoice,
-                profile.geminiModel, profile.geminiVoice, profile.geminiStyle, profile.speed, text);
+        // The session profile (one Nara voice) is authoritative; its cache path is
+        // voice-specific, so a different voice is never cross-read.
+        File requested = AudioCache.existing(book, index, profile.voiceId, text);
         if (requested != null) return requested;
+        if (profile.voiceId == null) {
+            throw new IllegalStateException(
+                    "Nara အသံ download လုပ်ဖို့ လိုပါတယ်။ Settings \u2192 Nara Voice မှာ download လုပ်ပါ။");
+        }
 
         synchronized (synthesisLock) {
             if (token != sessionToken) return null;
-            requested = AudioCache.existing(book, index, profile.engine, profile.edgeVoice,
-                    profile.geminiModel, profile.geminiVoice, profile.geminiStyle, profile.speed, text);
+            requested = AudioCache.existing(book, index, profile.voiceId, text);
             if (requested != null) return requested;
 
-            Throwable primaryFailure = null;
-
-            if (VoiceSettings.ENGINE_F5.equals(profile.engine)) {
-                File f5 = AudioCache.f5(book, index, text);
-                if (f5.isFile() && f5.length() > 44) return f5;
-                if (allowFallback) {
-                    broadcast("Getting F5 Myanmar default voice…", false);
-                    updateNotification("F5 Myanmar • Default…", false);
-                }
-                AudioCache.ensureParent(f5);
-                try {
-                    F5LocalTtsEngine.Audio generated = f5Engine().synthesize(this, text);
-                    if (generated == null || generated.samples == null || generated.samples.length == 0) {
-                        throw new IllegalStateException("F5 Myanmar default voice produced no audio.");
-                    }
-                    WavFile.writeMonoPcm16(f5, generated.samples, generated.sampleRate);
-                    return f5;
-                } catch (Throwable f5Failure) {
-                    if (!allowFallback) return null;
-                    File edge = AudioCache.edge(book, index, profile.edgeVoice, profile.speed, text);
-                    if (edge.isFile() && edge.length() > 1024) return edge;
-                    try {
-                        broadcast("F5 unavailable • using WoW Natural", false);
-                        updateNotification("WoW Natural fallback • " + edgeLabel(profile.edgeVoice), false);
-                        AudioCache.ensureParent(edge);
-                        edgeTts.synthesizeToFile(text, profile.edgeVoice, profile.speed, edge);
-                        return edge;
-                    } catch (Throwable edgeFailure) {
-                        throw new IllegalStateException(
-                                "F5 Myanmar failed: " + safeMessage(f5Failure)
-                                        + "; WoW Natural failed: " + safeMessage(edgeFailure),
-                                f5Failure);
-                    }
-                }
+            File target = AudioCache.nara(book, index, profile.voiceId, text);
+            if (allowFallback) {
+                broadcast("Preparing " + profile.label() + "\u2026", false);
+                updateNotification(profile.label() + " \u2022 preparing\u2026", false);
             }
-
-            if (VoiceSettings.ENGINE_GEMINI.equals(profile.engine)) {
-                String apiKey = SecureApiKeyStore.getGeminiKey(this);
-                if (!apiKey.isEmpty() && System.currentTimeMillis() >= geminiRetryAfterMs) {
-                    File gemini = AudioCache.gemini(book, index, profile.geminiModel,
-                            profile.geminiVoice, profile.geminiStyle, text);
-                    try {
-                        if (allowFallback) {
-                            broadcast("Getting Gemini voice…", false);
-                            updateNotification("Getting Gemini • " + profile.geminiVoice + "…", false);
-                        }
-                        AudioCache.ensureParent(gemini);
-                        geminiTts.synthesizeToFile(text, apiKey, profile.geminiModel,
-                                profile.geminiVoice, profile.geminiStyle, gemini);
-                        geminiRetryAfterMs = 0L;
-                        return gemini;
-                    } catch (Throwable t) {
-                        primaryFailure = t;
-                        geminiRetryAfterMs = System.currentTimeMillis() + 30_000L;
-                    }
-                } else if (apiKey.isEmpty()) {
-                    primaryFailure = new IllegalStateException("Gemini API key is not set");
+            AudioCache.ensureParent(target);
+            float[] samples = synthesizeSegment(profile.voiceId, text);
+            if (samples == null || samples.length == 0) {
+                // Segment had no pronounceable speech (e.g. symbols only): write a
+                // short silence so the timeline/resume math stays intact.
+                samples = new float[NaraPcmOutput.SAMPLE_RATE / 4];
+            }
+            File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+            WavFile.writeMonoPcm16(tmp, samples, NaraPcmOutput.SAMPLE_RATE);
+            if (!tmp.renameTo(target)) {
+                // Another writer may have produced it; keep whichever complete file exists.
+                if (!(target.isFile() && target.length() > 44)) {
+                    throw new IllegalStateException("Could not store generated Nara audio.");
                 }
-                if (!allowFallback) return null;
-                broadcast("Gemini unavailable • using WoW Natural fallback", false);
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
             }
-
-            if (!VoiceSettings.ENGINE_OFFLINE.equals(profile.engine)) {
-                File edge = AudioCache.edge(book, index, profile.edgeVoice, profile.speed, text);
-                if (edge.isFile() && edge.length() > 1024) return edge;
-                if (System.currentTimeMillis() >= edgeRetryAfterMs) {
-                    try {
-                        if (allowFallback) updateNotification("Getting " + edgeLabel(profile.edgeVoice) + "…", false);
-                        AudioCache.ensureParent(edge);
-                        edgeTts.synthesizeToFile(text, profile.edgeVoice, profile.speed, edge);
-                        edgeRetryAfterMs = 0L;
-                        return edge;
-                    } catch (Throwable t) {
-                        if (primaryFailure == null) primaryFailure = t;
-                        edgeRetryAfterMs = System.currentTimeMillis() + 45_000L;
-                    }
-                }
-                if (!allowFallback) return null;
-            } else if (!allowFallback) {
-                return null;
-            }
-
-            File offline = AudioCache.offline(book, index, profile.speed, text);
-            if (offline.isFile() && offline.length() > 44) return offline;
-            String reason = primaryFailure == null ? "network unavailable" : safeMessage(primaryFailure);
-            broadcast("Using offline Burmese backup", false);
-            updateNotification("Offline backup • " + reason, false);
-            AudioCache.ensureParent(offline);
-            MmsMyanmarTtsEngine.Audio generated = offlineEngine().synthesize(text, profile.speed);
-            if (generated == null || generated.samples == null || generated.samples.length == 0) {
-                throw new IllegalStateException("Offline backup produced no audio.");
-            }
-            WavFile.writeMonoPcm16(offline, generated.samples, generated.sampleRate);
-            return offline;
+            return target;
         }
     }
 
-    private F5LocalTtsEngine f5Engine() throws Exception {
-        synchronized (synthesisLock) {
-            if (f5Tts == null) f5Tts = new F5LocalTtsEngine(this);
-            return f5Tts;
+    /**
+     * Synthesizes one book segment with Nara: split into bounded playback chunks,
+     * route Burmese/English, and join with the chunker's pause silences. Caller
+     * must hold synthesisLock.
+     */
+    private float[] synthesizeSegment(String voiceId, String text) throws Exception {
+        NaraMixedSpeechSynthesizer engine = naraEngineLocked(voiceId);
+        java.util.List<NaraSpeechChunker.Chunk> chunks =
+                NaraSpeechChunker.splitForPlayback(text == null ? "" : text);
+        if (chunks.isEmpty()) return new float[0];
+        java.util.ArrayList<float[]> parts = new java.util.ArrayList<>();
+        long total = 0L;
+        for (int i = 0; i < chunks.size(); i++) {
+            NaraSpeechChunker.Chunk chunk = chunks.get(i);
+            float[] part = synthesizeChunk(engine, chunk.text);
+            if (part.length > 0) {
+                parts.add(part);
+                total += part.length;
+            }
+            if (i + 1 < chunks.size() && chunk.pauseMs > 0) {
+                int silence = NaraPcmOutput.SAMPLE_RATE * chunk.pauseMs / 1000;
+                parts.add(new float[silence]);
+                total += silence;
+            }
+            if (total > NaraOnnxSynthesizer.MAX_AUDIO_SAMPLES) {
+                throw new IllegalStateException(
+                        "Nara speech segment exceeds its safe audio-buffer duration");
+            }
+        }
+        float[] joined = new float[(int) total];
+        int offset = 0;
+        for (float[] part : parts) {
+            // Peak-safe gain + 5ms boundary fades, matching the Reader Nara output stage.
+            float gain = NaraPcmOutput.peakSafeGain(part, 1.0f);
+            for (int i = 0; i < part.length; i++) {
+                joined[offset + i] = part[i] * gain
+                        * NaraPcmOutput.edgeFadeFactor(i, part.length);
+            }
+            offset += part.length;
+        }
+        return joined;
+    }
+
+    private float[] synthesizeChunk(NaraMixedSpeechSynthesizer engine, String text) throws Exception {
+        try {
+            return engine.synthesize(text);
+        } catch (java.io.IOException e) {
+            if (e.getMessage() == null || !e.getMessage().contains("too long for Nara Mini")) throw e;
+            int split = splitPoint(text);
+            if (split <= 0 || split >= text.length()) throw e;
+            float[] left = synthesizeChunk(engine, text.substring(0, split));
+            float[] right = synthesizeChunk(engine, text.substring(split));
+            long total = (long) left.length + right.length;
+            if (total > NaraOnnxSynthesizer.MAX_AUDIO_SAMPLES) {
+                throw new IllegalStateException(
+                        "Nara speech chunk exceeds its safe audio-buffer duration");
+            }
+            float[] joined = new float[(int) total];
+            System.arraycopy(left, 0, joined, 0, left.length);
+            System.arraycopy(right, 0, joined, left.length, right.length);
+            return joined;
         }
     }
 
-    private MmsMyanmarTtsEngine offlineEngine() {
-        synchronized (synthesisLock) {
-            if (offlineTts == null) offlineTts = new MmsMyanmarTtsEngine(this);
-            return offlineTts;
+    private static int splitPoint(String text) {
+        int midpoint = text.offsetByCodePoints(0,
+                Math.max(1, text.codePointCount(0, text.length()) / 2));
+        int space = text.lastIndexOf(' ', midpoint);
+        return space > 0 ? space + 1 : midpoint;
+    }
+
+    private NaraMixedSpeechSynthesizer naraEngineLocked(String voiceId) throws Exception {
+        if (naraTts != null && voiceId != null && voiceId.equals(naraVoiceId)) return naraTts;
+        closeNaraLocked();
+        NaraOnnxSynthesizer nara = new NaraOnnxSynthesizer(this, voiceId);
+        try {
+            naraTts = new NaraMixedSpeechSynthesizer(this, nara);
+        } catch (RuntimeException e) {
+            nara.close();
+            throw e;
         }
+        naraVoiceId = voiceId;
+        return naraTts;
+    }
+
+    private void closeNaraLocked() {
+        if (naraTts != null) {
+            try { naraTts.close(); } catch (Throwable ignored) { }
+            naraTts = null;
+        }
+        naraVoiceId = null;
     }
 
     private void schedulePrefetch(BookStore.Book book, List<String> segments, int current,
                                   Profile profile, long token) {
         Future<?> previous = prefetchFuture;
         if (previous != null && !previous.isDone()) return;
-        final int count = (VoiceSettings.ENGINE_GEMINI.equals(profile.engine) || VoiceSettings.ENGINE_F5.equals(profile.engine)) ? 1 : 3;
+        final int count = 3;
         prefetchFuture = prefetchExecutor.submit(() -> {
             for (int i = current + 1; i <= current + count && i < segments.size(); i++) {
                 if (token != sessionToken || Thread.currentThread().isInterrupted()) return;
@@ -617,8 +610,6 @@ public final class AudiobookService extends Service {
         float newSpeed = VoiceSettings.playbackSpeed(this);
         float newPitch = VoiceSettings.playbackPitch(this);
         int newVolumeBoostMb = VoiceSettings.volumeBoostMb(this);
-        String newGeminiStyle = VoiceSettings.effectiveGeminiStyle(this);
-        String oldGeminiStyle = activeProfile == null ? "" : activeProfile.geminiStyle;
         activePlaybackSpeed = newSpeed;
         activePlaybackPitch = newPitch;
         activeVolumeBoostMb = newVolumeBoostMb;
@@ -631,16 +622,8 @@ public final class AudiobookService extends Service {
             return;
         }
 
-        if (activeProfile != null
-                && VoiceSettings.ENGINE_GEMINI.equals(activeProfile.engine)
-                && !oldGeminiStyle.equals(newGeminiStyle)) {
-            int position = safePosition(currentPlayer);
-            saveProgress(book.id, activeSegment, position);
-            boolean keepPaused = paused;
-            startBook(book.id, keepPaused);
-            return;
-        }
-
+        // Voice change takes effect on the next Play/Resume session; speed, tone,
+        // volume and reading style below apply immediately.
         MediaPlayer player = currentPlayer;
         if (player != null && !paused) applyPlaybackParams(player);
         applyVolumeBoost(currentEnhancer);
@@ -682,14 +665,11 @@ public final class AudiobookService extends Service {
     }
 
     private BurmeseProsody.Profile effectiveProsody() {
-        Profile profile = activeProfile;
-        if (profile != null && VoiceSettings.ENGINE_GEMINI.equals(profile.engine)) return BurmeseProsody.neutral();
         BurmeseProsody.Profile p = activeProsody;
         return p == null ? BurmeseProsody.neutral() : p;
     }
 
     private void waitBetweenSegments(Profile profile, long token) {
-        if (profile != null && VoiceSettings.ENGINE_GEMINI.equals(profile.engine)) return;
         int waitMs = effectiveProsody().pauseAfterMs;
         long end = System.currentTimeMillis() + waitMs;
         while (token == sessionToken && System.currentTimeMillis() < end) {
@@ -711,16 +691,7 @@ public final class AudiobookService extends Service {
 
     private File existingForProfile(BookStore.Book book, int index, String text) {
         Profile profile = activeProfile == null ? profileFromSettings() : activeProfile;
-        File f = AudioCache.existing(book, index, profile.engine, profile.edgeVoice,
-                profile.geminiModel, profile.geminiVoice, profile.geminiStyle, profile.speed, text);
-        if (f != null) return f;
-        if (VoiceSettings.ENGINE_F5.equals(profile.engine)) return null;
-        if (VoiceSettings.ENGINE_GEMINI.equals(profile.engine)) {
-            File edge = AudioCache.edge(book, index, profile.edgeVoice, profile.speed, text);
-            if (edge.isFile() && edge.length() > 1024) return edge;
-        }
-        File offline = AudioCache.offline(book, index, profile.speed, text);
-        return offline.isFile() && offline.length() > 44 ? offline : null;
+        return AudioCache.existing(book, index, profile.voiceId, text);
     }
 
     private void pauseReading() {
@@ -782,22 +753,12 @@ public final class AudiobookService extends Service {
     }
 
     private Profile profileFromSettings() {
-        return new Profile(
-                VoiceSettings.engine(this),
-                VoiceSettings.edgeVoice(this),
-                VoiceSettings.geminiModel(this),
-                VoiceSettings.geminiVoice(this),
-                VoiceSettings.effectiveGeminiStyle(this),
-                1.0f);
+        return new Profile(VoiceSettings.usableVoiceId(this));
     }
 
     private String profileLabel() {
         Profile p = activeProfile;
         return p == null ? VoiceSettings.engineLabel(this) : p.label();
-    }
-
-    private static String edgeLabel(String voice) {
-        return EdgeMyanmarTtsClient.VOICE_THIHA.equals(voice) ? "Thiha" : "Nilar";
     }
 
     private void releaseCurrentPlayer() {

@@ -1,5 +1,6 @@
 package com.whisper.wowaudio;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -21,7 +22,6 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.content.ContextCompat;
 
 import java.util.Locale;
 
@@ -75,12 +75,17 @@ public final class PlayerActivity extends Activity {
         refreshNarrationButtons();
     }
 
+    // Flagged overload is used on API 33+; older platforms have no such flag.
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override protected void onResume() {
         super.onResume();
         refreshNarrationButtons();
-        ContextCompat.registerReceiver(this, receiver,
-                new IntentFilter(AudiobookService.ACTION_STATE),
-                ContextCompat.RECEIVER_NOT_EXPORTED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(receiver, new IntentFilter(AudiobookService.ACTION_STATE),
+                    Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(receiver, new IntentFilter(AudiobookService.ACTION_STATE));
+        }
         send(AudiobookService.ACTION_REQUEST_STATE);
     }
 
@@ -236,7 +241,7 @@ public final class PlayerActivity extends Activity {
         root.addView(narrationBottom, marginTop(7));
 
         TextView narrationHint = label(
-                "Speed, Volume နဲ့ Tone ကို နားထောင်နေတုန်း ချက်ချင်းပြောင်းနိုင်ပါတယ်။ Volume ကို Normal / +3 / +6 / +9 / +12 dB ထိတိုးနိုင်ပါတယ်။ Auto Mood / Narrator / Storyteller စတဲ့ Reading Style တွေက Gemini မှာ စာသားရဲ့ခံစားချက်နဲ့လိုက်ပြီး ပိုသဘာဝကျပါတယ်။",
+                "Speed, Volume နဲ့ Tone ကို နားထောင်နေတုန်း ချက်ချင်းပြောင်းနိုင်ပါတယ်။ Volume ကို Normal / +3 / +6 / +9 / +12 dB ထိတိုးနိုင်ပါတယ်။ Auto Mood / Narrator / Storyteller စတဲ့ Reading Style တွေက Nara အသံရဲ့ အမြန်နှုန်း၊ tone နဲ့ pause ကို စာသားရဲ့ခံစားချက်နဲ့လိုက်ပြီး ချိန်ပေးပါတယ်။",
                 12, WHITE_MUTED, false);
         narrationHint.setLineSpacing(0, 1.2f);
         root.addView(narrationHint, marginTop(8));

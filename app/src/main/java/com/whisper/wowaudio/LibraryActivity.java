@@ -24,8 +24,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.content.ContextCompat;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -92,6 +90,21 @@ public final class LibraryActivity extends Activity {
         if (content == null) return;
         content.removeAllViews();
         content.addView(topBar());
+
+        if (!VoiceSettings.hasUsableVoice(this)) {
+            LinearLayout voiceCard = card();
+            voiceCard.addView(heading("Nara အသံ download လိုပါတယ်", 20, INK));
+            voiceCard.addView(text("WoW Audio က offline Nara အသံနဲ့ ဖတ်ပေးပါတယ်။ "
+                    + "ပထမဆုံး အသံတစ်ခု download လုပ်ပါ (တစ်ခုကို 173 MB ခန့်)။ "
+                    + "ပြီးရင် internet မလိုဘဲ နားထောင်နိုင်ပါတယ်။",
+                    15, MUTED, false), marginTop(8));
+            Button download = primary("Download Nara Voice");
+            download.setContentDescription("Download a Nara voice in Settings");
+            download.setOnClickListener(v ->
+                    startActivity(new Intent(this, SettingsActivity.class)));
+            voiceCard.addView(download, marginTop(14));
+            content.addView(voiceCard, marginTop(18));
+        }
 
         Button add = primary("＋  Add Book");
         add.setContentDescription("Add EPUB or text book");
@@ -369,12 +382,25 @@ public final class LibraryActivity extends Activity {
     }
 
     private void play(BookStore.Book book) {
+        if (!VoiceSettings.hasUsableVoice(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Nara အသံ download လိုပါတယ်")
+                    .setMessage("စာအုပ်ဖတ်ဖို့ offline Nara အသံတစ်ခု အရင် download လုပ်ပါ "
+                            + "(တစ်ခုကို 173 MB ခန့်၊ Wi-Fi အကြံပြုပါတယ်)။ "
+                            + "Download ပြီးရင် internet မလိုတော့ပါ။")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Download Voice", (d, w) ->
+                            startActivity(new Intent(this, SettingsActivity.class)))
+                    .show();
+            return;
+        }
         requestNotificationPermission();
         Intent service = new Intent(this, AudiobookService.class)
                 .setAction(AudiobookService.ACTION_PLAY_BOOK)
                 .putExtra(AudiobookService.EXTRA_BOOK_ID, book.id);
         try {
-            ContextCompat.startForegroundService(this, service);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+            else startService(service);
             Intent player = new Intent(this, PlayerActivity.class)
                     .putExtra(AudiobookService.EXTRA_BOOK_ID, book.id);
             startActivity(player);

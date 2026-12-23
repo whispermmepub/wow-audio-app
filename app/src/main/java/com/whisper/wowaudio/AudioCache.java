@@ -5,48 +5,27 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Locale;
 
+/**
+ * Persistent per-book Nara speech cache. Deleting a book deletes its cached
+ * speech too. Cache files from older voice engines are left on disk untouched
+ * and simply never read again.
+ */
 final class AudioCache {
     private AudioCache() { }
 
-    static File edge(BookStore.Book book, int index, String voice, float speed, String text) {
-        return SpeechCache.online(book, index, voice, speed, text);
+    static File nara(BookStore.Book book, int index, String voiceId, String text) {
+        String safeVoice = safe(voiceId);
+        File dir = new File(book.directory, "speech-cache/nara/" + safeVoice);
+        String signature = sha256("nara-mini-v1\n" + BurmeseProsody.RENDER_VERSION
+                + "\n" + voiceId + "\n" + text);
+        return new File(dir, String.format(Locale.US, "%05d-%s.wav",
+                index, signature.substring(0, 16)));
     }
 
-    static File offline(BookStore.Book book, int index, float speed, String text) {
-        return SpeechCache.offline(book, index, speed, text);
-    }
-
-    static File f5(BookStore.Book book, int index, String text) {
-        File dir = new File(book.directory, "speech-cache/f5/default-online");
-        String signature = sha256("f5-myanmar-default-online-v1\n" + text);
-        return new File(dir, String.format(Locale.US, "%05d-%s.wav", index, signature.substring(0, 16)));
-    }
-
-    static File gemini(BookStore.Book book, int index, String model, String voice,
-                       String style, String text) {
-        String profile = safe(model) + "__" + safe(voice);
-        File dir = new File(book.directory, "speech-cache/gemini/" + profile);
-        String signature = sha256(BurmeseProsody.RENDER_VERSION + "\n" + model + "\n" + voice + "\n" + style + "\n" + text);
-        return new File(dir, String.format(Locale.US, "%05d-%s.wav", index, signature.substring(0, 16)));
-    }
-
-    static File existing(BookStore.Book book, int index, String engine, String edgeVoice,
-                         String geminiModel, String geminiVoice, String geminiStyle,
-                         float speed, String text) {
-        if (VoiceSettings.ENGINE_F5.equals(engine)) {
-            File f = f5(book, index, text);
-            if (f.isFile() && f.length() > 44) return f;
-        } else if (VoiceSettings.ENGINE_GEMINI.equals(engine)) {
-            File f = gemini(book, index, geminiModel, geminiVoice, geminiStyle, text);
-            if (f.isFile() && f.length() > 44) return f;
-        } else if (VoiceSettings.ENGINE_OFFLINE.equals(engine)) {
-            File f = offline(book, index, speed, text);
-            if (f.isFile() && f.length() > 44) return f;
-        } else {
-            File f = edge(book, index, edgeVoice, speed, text);
-            if (f.isFile() && f.length() > 1024) return f;
-        }
-        return null;
+    static File existing(BookStore.Book book, int index, String voiceId, String text) {
+        if (book == null || voiceId == null) return null;
+        File f = nara(book, index, voiceId, text);
+        return f.isFile() && f.length() > 44 ? f : null;
     }
 
     static void ensureParent(File file) {
@@ -58,7 +37,7 @@ final class AudioCache {
     }
 
     private static String safe(String value) {
-        return value == null ? "value" : value.replaceAll("[^A-Za-z0-9._-]", "_");
+        return value == null ? "voice" : value.replaceAll("[^A-Za-z0-9._-]", "_");
     }
 
     private static String sha256(String value) {

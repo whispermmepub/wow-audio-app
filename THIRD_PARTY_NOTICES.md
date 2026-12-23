@@ -1,35 +1,31 @@
 # Third-party notices
 
-WoW Audio is intended to remain a **free, non-commercial accessibility application** for Myanmar readers, including blind and low-vision users.
+WoW Audio is a free accessibility application for Myanmar readers, including
+blind and low-vision users. Its only speech engine is the offline Nara voice.
 
-## Meta MMS-TTS Burmese (`facebook/mms-tts-mya`)
+## Nara Mini v1
 
-- Project/model: Massively Multilingual Speech (MMS), Burmese text-to-speech model
-- Publisher: Meta / Facebook AI Research
-- Model page: https://huggingface.co/facebook/mms-tts-mya
-- License: **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)**
-- License text: https://creativecommons.org/licenses/by-nc/4.0/legalcode
+- Project: Nara Mini v1 offline Burmese/English speech synthesis
+- Copyright: 2026 Nara contributors
+- Source: https://naraaudio.app
+- Voice packages: https://huggingface.co/YeeNyunn/nara-mini-v1
+  (pinned revision in `NaraVoiceCatalog`, SHA-256 verified on download)
+- License: **Apache License 2.0** \u2014 https://www.apache.org/licenses/LICENSE-2.0
 
-WoW Audio uses this model only for free/non-commercial accessibility purposes. The test build uses a Sherpa-compatible ONNX conversion of the same model. No endorsement by Meta is implied.
+Nara Mini v1 is adapted from Kokoro (hexgrad, Apache License 2.0,
+https://huggingface.co/hexgrad/Kokoro-82M). The four preset voices were
+developed using synthetic speech generated with VoxCPM2 (OpenBMB, Apache
+License 2.0, https://huggingface.co/openbmb/VoxCPM2). Nara adaptations include
+Burmese pronunciation processing, number verbalization, voice adaptation, and
+mobile ONNX export with selective decoder quantization.
 
-## MMS-TTS ONNX conversion
+The full license and notice ship in the app assets under `nara-mini/` and
+`nara_frontend/`.
 
-- Repository: `willwade/mms-tts-multilingual-models-onnx`
-- Source: https://huggingface.co/willwade/mms-tts-multilingual-models-onnx
-- Pinned revision used by WoW Audio: `d0f3eabab69a178ad836f5689044998909c88ae7`
-- Model license remains **CC BY-NC 4.0**.
+## ONNX Runtime
 
-## sherpa-onnx
+- Project: ONNX Runtime (Android), https://github.com/microsoft/onnxruntime
+- License: **MIT License**
 
-- Project: sherpa-onnx
-- Copyright: k2-fsa / project contributors
-- Source: https://github.com/k2-fsa/sherpa-onnx
-- Runtime version: `1.13.7`
-- License: **Apache License 2.0**
-- License text: https://www.apache.org/licenses/LICENSE-2.0
-
-The official Android AAR is fetched from the pinned sherpa-onnx release at build time and its SHA-256 is verified before packaging.
-
-## Distribution condition
-
-Do not add advertising, paid access, subscriptions, in-app purchases, or other commercial use to a build containing the MMS Burmese model without first replacing the model with one whose license permits that use or obtaining the necessary permission.
+ONNX Runtime is a general-purpose inference library; it is not a speech
+service and makes no network requests. All Nara synthesis runs on-device.

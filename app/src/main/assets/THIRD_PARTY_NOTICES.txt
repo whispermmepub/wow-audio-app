@@ -1,22 +1,21 @@
-WoW Audio — Third-party notices
+WoW Audio \u2014 Third-party notices
 
-WoW Audio is a free, non-commercial accessibility app.
+WoW Audio is a free accessibility app. Its only speech engine is the
+offline Nara voice; synthesis runs entirely on this device.
 
-Meta MMS-TTS Burmese (facebook/mms-tts-mya)
-Copyright/model publisher: Meta / Facebook AI Research
-License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
-Model: https://huggingface.co/facebook/mms-tts-mya
-License: https://creativecommons.org/licenses/by-nc/4.0/
-
-Sherpa-compatible ONNX conversion used in this build:
-https://huggingface.co/willwade/mms-tts-multilingual-models-onnx
-Pinned model revision: d0f3eabab69a178ad836f5689044998909c88ae7
-The underlying MMS model remains CC BY-NC 4.0.
-
-sherpa-onnx 1.13.7
-Copyright k2-fsa / contributors
+Nara Mini v1
+Copyright 2026 Nara contributors
+https://naraaudio.app
+Voice packages: https://huggingface.co/YeeNyunn/nara-mini-v1
 License: Apache License 2.0
-Source: https://github.com/k2-fsa/sherpa-onnx
-License: https://www.apache.org/licenses/LICENSE-2.0
+License text: https://www.apache.org/licenses/LICENSE-2.0
 
-No endorsement by Meta, Hugging Face, willwade, or k2-fsa is implied.
+Nara Mini v1 is adapted from Kokoro (hexgrad, Apache License 2.0).
+The four preset voices were developed using synthetic speech generated
+with VoxCPM2 (OpenBMB, Apache License 2.0). Full license and notice
+files are included in the nara-mini/ and nara_frontend/ asset folders.
+
+ONNX Runtime (Android) \u2014 MIT License
+https://github.com/microsoft/onnxruntime
+A general-purpose on-device inference library; it makes no network
+requests and is not a speech service.

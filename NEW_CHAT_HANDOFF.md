@@ -1,18 +1,17 @@
-# WoW Audio — New Chat Handoff
+# WoW Audio \u2014 New Chat Handoff
 
-Use this file as the first source of truth when continuing WoW Audio work in a new ChatGPT conversation.
+Use this file as the first source of truth when continuing WoW Audio work.
 
-## Current stable candidate
+## Current candidate
 
 - App: **WoW Audio**
-- Application ID: `com.whisper.wowaudio`
-- Version: **1.8.1**
-- Version code: **14**
-- Current tested branch: `fix/v1.8.1-voice-pause-boundaries`
-- Tested head before this handoff file: `8035681a4adfc1290559c3e039d68203aaa18285`
-- Successful CI run: `34688713088`
-
-The v1.8.1 CI passed the offline Burmese TTS smoke test, Nilar/Thiha live voice smoke test, contract checks, unit tests, debug/release build, release lint, and APK identity checks.
+- Application ID: `com.whisper.wowaudio` (debug builds add `.standalone`)
+- Version: **1.10.0**, version code **17**, minSdk **24**
+- Speech: **offline Nara Mini v1 only** \u2014 Shoon / Thazin / Ko Banyar / Htet Myat,
+  one-time ~173 MB download per voice (SHA-256 verified), then fully offline.
+  No other speech engine, account, or setup remains in the app.
+- Based on the v1.9.1 line; library/player/resume/cache behavior preserved.
+  Old per-book speech cache files are left on disk untouched and unused.
 
 ## Permanent update signing identity
 
@@ -53,16 +52,19 @@ If those secrets are not configured, CI still builds/tests and uploads the unsig
 
 ## Current functional state
 
-v1.8.x includes:
-
 - Home library view modes: List, Small List, Grid, Small Grid.
-- Nilar and Thiha Myanmar natural voices.
-- Gemini TTS and Gemini-like expressive playback style.
+- Settings \u2192 Nara Voice: download (progress + resume), preview, select, delete.
+- No-voice state guides the user to download; Play never crashes without a voice.
 - Playback speed, tone, volume boost, and narration-style controls.
-- Burmese prosody handling for sentence endings, phrase commas, dialogue/emotion cues, and structural line breaks.
-- v1.8.1 voice isolation: the selected Nilar/Thiha voice must remain authoritative for the session; do not silently substitute the other Edge voice.
-- v1.8.1 pause behavior: Burmese `။`, `၊`, and structural line breaks are reading boundaries so headings/body text do not run together.
+- Burmese prosody handling for sentence endings, phrase commas, dialogue/emotion
+  cues, and structural line breaks; mixed Burmese/English segments route English
+  to the device offline English voice when available.
+- Selected Nara voice is authoritative for a playback session; cache is
+  per-book and per-voice, never cross-read between voices.
 
 ## Safe continuation checklist
 
-Before editing in a new chat, fetch `main`, this file, `SIGNING_IDENTITY.md`, `app/build.gradle`, and `.github/workflows/build.yml`. Verify the latest stable version and CI status before changing code. Preserve the Nilar/Thiha stable synthesis path unless a real regression requires changing it.
+Before editing, fetch this file, `SIGNING_IDENTITY.md`, `app/build.gradle`, and
+`.github/workflows/build.yml`. Verify the latest version and CI status before
+changing code. Keep Nara as the only speech engine unless the owner decides
+otherwise. Test APK first; save to GitHub only after the owner's device test.

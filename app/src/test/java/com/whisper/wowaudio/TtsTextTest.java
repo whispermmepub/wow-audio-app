@@ -34,11 +34,11 @@ public final class TtsTextTest {
     }
 
     @Test public void preservesNormalEnglishInsideMyanmarText() {
-        String input = "မြန်မာစာနဲ့ China Dream, Internet နဲ့ Nilar ဆိုတဲ့ English စကားလုံးတွေကို ထိန်းထားမယ်။";
+        String input = "မြန်မာစာနဲ့ China Dream, Internet နဲ့ Nara ဆိုတဲ့ English စကားလုံးတွေကို ထိန်းထားမယ်။";
         String cleaned = TtsText.normalizeForSpeech(input);
         assertTrue(cleaned.contains("China Dream"));
         assertTrue(cleaned.contains("Internet"));
-        assertTrue(cleaned.contains("Nilar"));
+        assertTrue(cleaned.contains("Nara"));
     }
 
     @Test public void removesEveryStandaloneOrRepeatedNArtifactShape() {

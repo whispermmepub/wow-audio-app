@@ -40,10 +40,10 @@ public final class BurmeseProsodyTest {
         assertTrue(p.pitchMultiplier < 1.05f);
     }
 
-    @Test public void geminiLikeAddsWiderButSafeExpression() {
+    @Test public void expressiveStyleAddsWiderButSafeExpression() {
         String text = "“မင်း ဘယ်မှာလဲ? အခုချက်ချင်း ပြန်လာ!” သူက ဒေါသနဲ့ အော်လိုက်သည်။";
         BurmeseProsody.Profile auto = BurmeseProsody.analyze(text, VoiceSettings.STYLE_AUTO);
-        BurmeseProsody.Profile expressive = BurmeseProsody.analyze(text, VoiceSettings.STYLE_GEMINI_EXPRESSIVE);
+        BurmeseProsody.Profile expressive = BurmeseProsody.analyze(text, VoiceSettings.STYLE_EXPRESSIVE);
         assertTrue(Math.abs(expressive.pitchMultiplier - 1.0f) >= Math.abs(auto.pitchMultiplier - 1.0f));
         assertTrue(expressive.gainMb >= auto.gainMb);
         assertTrue(expressive.pitchMultiplier >= 0.925f && expressive.pitchMultiplier <= 1.07f);
@@ -58,14 +58,14 @@ public final class BurmeseProsodyTest {
     }
 
     @Test public void fullStopGetsSettledLowerEndingAndPause() {
-        BurmeseProsody.Profile p = BurmeseProsody.analyze("သူ ပြန်လာခဲ့သည်။", VoiceSettings.STYLE_GEMINI_EXPRESSIVE);
+        BurmeseProsody.Profile p = BurmeseProsody.analyze("သူ ပြန်လာခဲ့သည်။", VoiceSettings.STYLE_EXPRESSIVE);
         assertTrue(p.pitchMultiplier < 1.0f);
         assertTrue(p.speedMultiplier < 1.0f);
         assertTrue(p.pauseAfterMs >= 330);
     }
 
     @Test public void structuralLineBreakGetsLongPause() {
-        BurmeseProsody.Profile p = BurmeseProsody.analyze("အခန်း (၁)\n", VoiceSettings.STYLE_GEMINI_EXPRESSIVE);
+        BurmeseProsody.Profile p = BurmeseProsody.analyze("အခန်း (၁)\n", VoiceSettings.STYLE_EXPRESSIVE);
         assertTrue(p.pauseAfterMs >= 500);
         assertTrue(p.pitchMultiplier <= 1.0f);
     }
@@ -83,10 +83,4 @@ public final class BurmeseProsodyTest {
         assertTrue(p.pitchMultiplier >= 0.991f && p.pitchMultiplier <= 1.009f);
     }
 
-    @Test public void geminiDirectionIncludesPassageAwareGuidance() {
-        String direction = BurmeseProsody.geminiDirection("သူမ မျက်ရည်ကျပြီး ဝမ်းနည်းနေသည်။");
-        assertTrue(direction.contains("gentle") || direction.contains("emotionally restrained"));
-        assertTrue(direction.contains("Pause clearly at Burmese full stops"));
-        assertTrue(direction.contains("Preserve every written word exactly"));
-    }
 }

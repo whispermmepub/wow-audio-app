@@ -33,8 +33,8 @@ final class TtsText {
             boolean structuralBreak = rawChunk.indexOf('\n') >= 0;
             String chunk = clean(rawChunk);
             if (!chunk.isEmpty() && containsMyanmar(chunk)) {
-                // Preserve an internal structural cue for the playback prosody layer only. The
-                // Edge client removes this real newline before synthesis, so it can never be spoken.
+                // Preserve an internal structural cue for the playback prosody layer only.
+                // The newline is a pause cue for chunking/prosody, never spoken text.
                 if (structuralBreak) chunk = chunk + "\n";
                 out.add(chunk);
                 first = false;
@@ -48,7 +48,7 @@ final class TtsText {
      * Normalize EPUB text before every voice engine sees it. EPUB generators sometimes leave
      * escaped line endings (\\n / \\r / \\t) or stray Latin n tokens in text nodes. Escaped line
      * endings become REAL newlines for pause detection. Standalone n/N noise is removed everywhere
-     * while normal English words such as China, Internet and Nilar remain untouched.
+     * while normal English words such as China, Internet and Nara remain untouched.
      */
     static String normalizeForSpeech(String value) {
         if (value == null) return "";

@@ -3,10 +3,10 @@ package com.whisper.wowaudio;
 import java.util.Locale;
 
 /**
- * Deterministic Burmese prosody hints for Nilar / Thiha and Gemini prompting.
+ * Deterministic Burmese prosody hints for offline Nara playback.
  *
- * The fast natural Edge synthesis request stays untouched. Expression is shaped at playback time,
- * so there are no extra network calls and no fragile SSML break injection.
+ * Synthesis stays untouched. Expression is shaped at playback time (speed, pitch,
+ * gain, pauses), so cached Nara audio is reused across reading styles.
  */
 final class BurmeseProsody {
     static final String RENDER_VERSION = "burmese-prosody-v8-studio-reader";
@@ -43,7 +43,7 @@ final class BurmeseProsody {
                 ? new Profile(0.995f, 0.998f, 0, 500, "Line Break")
                 : neutral();
 
-        boolean geminiLike = VoiceSettings.STYLE_GEMINI_EXPRESSIVE.equals(readingStyle);
+        boolean expressive = VoiceSettings.STYLE_EXPRESSIVE.equals(readingStyle);
         float intensity = styleIntensity(readingStyle);
         float baseSpeed = 1.0f;
         float basePitch = 1.0f;
@@ -51,7 +51,7 @@ final class BurmeseProsody {
 
         if (VoiceSettings.STYLE_NORMAL.equals(readingStyle)) {
             intensity = 0.0f;
-        } else if (geminiLike) {
+        } else if (expressive) {
             baseSpeed = 0.994f;
             basePause += 10;
         } else if (VoiceSettings.STYLE_CALM.equals(readingStyle)) {
@@ -188,7 +188,7 @@ final class BurmeseProsody {
         }
 
         float cueBoost = 1.0f + Math.min(0.22f, Math.max(0, strongest - 1) * 0.07f);
-        if (geminiLike) {
+        if (expressive) {
             cueBoost += 0.12f;
             speedDelta *= 1.10f;
             pitchDelta *= 1.08f;
@@ -220,7 +220,7 @@ final class BurmeseProsody {
         // Studio-reader pass: let the neural model supply the voice's natural intonation. Playback
         // processing only adds a very small contour; phrasing, timing and breath placement carry
         // the expression. This avoids the metallic/processed sound caused by broad pitch shifting.
-        if (geminiLike) {
+        if (expressive) {
             speed = clamp(speed, 0.930f, 1.050f);
             pitch = clamp(pitch, 0.988f, 1.012f);
             expressiveGain = clamp(expressiveGain, 0, 180);
@@ -232,38 +232,6 @@ final class BurmeseProsody {
             expressivePause = clamp(expressivePause, 80, 590);
         }
         return new Profile(speed, pitch, expressiveGain, expressivePause, label);
-    }
-
-    static String geminiDirection() {
-        return geminiDirection("");
-    }
-
-    static String geminiDirection(String text) {
-        Profile detected = analyze(text, VoiceSettings.STYLE_AUTO);
-        String cue;
-        if ("Tender".equals(detected.label)) {
-            cue = "Keep the passage gentle and emotionally restrained, with slightly softer landings.";
-        } else if ("Tense".equals(detected.label)) {
-            cue = "Keep tension present with controlled urgency and crisp phrasing, without rushing.";
-        } else if ("Bright".equals(detected.label)) {
-            cue = "Let warmth and lightness come through naturally without sounding exaggerated.";
-        } else if ("Firm".equals(detected.label)) {
-            cue = "Use firm controlled emphasis rather than shouting.";
-        } else if ("Warm".equals(detected.label)) {
-            cue = "Use a warm intimate narrator tone with gentle emphasis.";
-        } else if ("Question".equals(detected.label)) {
-            cue = "Shape questions with a natural Burmese questioning contour and a clean finish.";
-        } else if ("Reflective".equals(detected.label)) {
-            cue = "Use a reflective pace and let ellipses breathe naturally.";
-        } else if ("Dialogue".equals(detected.label)) {
-            cue = "Give quoted dialogue subtle conversational contrast while keeping the same narrator identity.";
-        } else {
-            cue = "Keep the delivery natural, clear, and conversationally paced.";
-        }
-        return "Use natural Burmese prosody and phrasing. Respect Myanmar punctuation, sentence endings, ellipses, and paragraph rhythm; "
-                + "give questions a subtle rise, statements a settled lower ending, and dialogue restrained character contrast. "
-                + "Pause clearly at Burmese full stops and phrase commas, and give structural line/paragraph breaks enough space so headings never run into body text. "
-                + cue + " Preserve every written word exactly.";
     }
 
     private static int boundaryPause(String raw) {
@@ -355,7 +323,7 @@ final class BurmeseProsody {
     }
 
     private static float styleIntensity(String style) {
-        if (VoiceSettings.STYLE_GEMINI_EXPRESSIVE.equals(style)) return 1.0f;
+        if (VoiceSettings.STYLE_EXPRESSIVE.equals(style)) return 1.0f;
         if (VoiceSettings.STYLE_NARRATOR.equals(style)) return 0.30f;
         if (VoiceSettings.STYLE_STORYTELLER.equals(style)) return 0.55f;
         if (VoiceSettings.STYLE_CALM.equals(style)) return 0.36f;

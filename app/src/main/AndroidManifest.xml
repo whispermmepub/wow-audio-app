@@ -46,10 +46,6 @@
             android:exported="false" />
 
         <activity
-            android:name=".MainActivity"
-            android:exported="false" />
-
-        <activity
             android:name=".ShareImportActivity"
             android:exported="true"
             android:noHistory="true"
@@ -89,9 +85,5 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <service
-            android:name=".ReadingService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>
