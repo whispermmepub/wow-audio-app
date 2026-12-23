@@ -1,37 +1,39 @@
 # WoW Audio
 
-A free, non-commercial, Myanmar-first accessible audiobook reader.
+A free, Myanmar-first accessible audiobook reader with a fully offline voice.
 
 ## Product rule
 
-**Add an EPUB/TXT → tap Play → hear natural Burmese.**
+**Add an EPUB/TXT \u2192 tap Play \u2192 hear natural Burmese.**
 
-WoW Audio is designed for a simple TalkBack-first daily flow. Users do not need to generate a whole book, configure an API key, run a server, or maintain a Railway account.
+WoW Audio is designed for a simple TalkBack-first daily flow. Users do not need
+to generate a whole book, configure an account, or run a server.
 
-## WoW Audio v1.1
+## WoW Audio v1.10.0 \u2014 Nara only
 
-- Natural Myanmar voices: **Nilar** and **Thiha**
-- Nilar is the default; voice can be changed with one tap
-- Direct online natural speech for uncached text; no user account/API key setup
-- Persistent per-book audio cache — already-heard speech is not deleted
-- Exact resume using segment + millisecond position
-- Back 15 seconds / Forward 15 seconds
-- Pause / Resume / Stop
-- Prefetch the next three speech segments while listening
-- Bundled offline Burmese MMS/VITS voice as emergency fallback
-- EPUB and UTF-8 TXT private library
-- Telegram / File Manager **Open with**
-- Share and SEND_MULTIPLE import
-- Delete Book removes WoW Audio's private copy, cached speech and saved position, but never the original external file
-- Background/notification playback controls
-- Navy premium visual family shared with WoW Reader
+- **Nara Mini v1 is the only speech engine.** Four offline Burmese voices:
+  **Shoon**, **Thazin**, **Ko Banyar**, and **Htet Myat**.
+- Each voice is a one-time download of about 173 MB (Wi-Fi recommended),
+  verified with SHA-256 and stored only on the device. After download,
+  listening works fully offline \u2014 no account, no setup, no per-book network use.
+- English words inside Burmese text use the device's installed offline English
+  voice when available.
+- Persistent per-book, per-voice audio cache; exact resume (segment + ms);
+  Back/Forward 15 seconds; Pause / Resume / Stop; prefetch of next segments.
+- Playback speed, tone, volume boost, and reading-style controls.
+- EPUB and UTF-8 TXT private library; Open with / Share import; delete-book
+  removes only WoW Audio's private copy, cache, and saved position.
+- Background/notification playback controls; navy premium visual family.
 
-## Natural voice reliability
+## Voice download
 
-The Nilar/Thiha path currently uses the Microsoft Edge Read Aloud consumer WebSocket protocol directly from the app. It is an unofficial consumer endpoint rather than the supported Azure Speech API, so it can change without notice. The provider is isolated in `EdgeMyanmarTtsClient` and the bundled offline voice remains available as fallback.
-
-No WoW Audio owner backend or Railway service is required.
+Settings \u2192 Nara Voice lists the four voices with download progress, resume of
+partial downloads, preview, selection, and delete. If no voice is downloaded
+yet, the Library and Play actions guide the user to download one first.
 
 ## Licensing
 
-WoW Audio is free/non-commercial. The bundled offline fallback uses Sherpa-ONNX and the Meta MMS Burmese model; see `THIRD_PARTY_NOTICES.md` and the in-app notice for attribution and applicable licenses.
+WoW Audio is free. The Nara Mini v1 voice packages and Burmese frontend are
+Apache License 2.0; see `THIRD_PARTY_NOTICES.md`, the in-app asset notices
+(`nara-mini/`, `nara_frontend/`), and `SIGNING_IDENTITY.md` for the permanent
+update signing identity.

@@ -8,8 +8,3 @@ app/build/
 *.apk
 *.aab
 .idea/
-
-# Fetched at build time from pinned upstream releases.
-app/libs/*.aar
-app/src/main/assets/tts/**/*.onnx
-app/src/main/assets/tts/**/tokens.txt

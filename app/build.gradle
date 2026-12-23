@@ -8,10 +8,10 @@ android {
 
     defaultConfig {
         applicationId 'com.whisper.wowaudio'
-        minSdk 23
+        minSdk 24
         targetSdk 36
-        versionCode 3
-        versionName '1.1.0'
+        versionCode 17
+        versionName '1.10.0'
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -23,12 +23,12 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    androidResources {
-        // Offline MMS is an emergency fallback. Keep the ONNX asset mmap-friendly.
-        noCompress += ['onnx']
-    }
-
     buildTypes {
+        debug {
+            // Standalone builds can coexist with the permanently-signed production WoW Audio.
+            // Release builds keep the real com.whisper.wowaudio package unchanged for in-place updates.
+            applicationIdSuffix '.standalone'
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -42,9 +42,7 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.core:core:1.16.0'
-    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.7.20'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
-    implementation files('libs/sherpa-onnx-1.13.7.aar')
+    // ONNX Runtime for the offline Nara voice engine (same version as WoW Reader).
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.23.2'
     testImplementation 'junit:junit:4.13.2'
 }

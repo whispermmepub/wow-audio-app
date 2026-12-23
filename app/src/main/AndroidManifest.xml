@@ -15,7 +15,7 @@
         android:theme="@style/AppTheme">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".LibraryActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -35,6 +35,15 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".PlayerActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
 
         <activity
             android:name=".ShareImportActivity"
@@ -72,8 +81,9 @@
         </activity>
 
         <service
-            android:name=".ReadingService"
+            android:name=".AudiobookService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
     </application>
 </manifest>

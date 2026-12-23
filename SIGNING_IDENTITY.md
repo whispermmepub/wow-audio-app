@@ -17,4 +17,4 @@ All release/update APKs from the v1.4.0 permanent baseline onward must be signed
 5. Do not distribute it as an update unless the SHA-256 signer fingerprint exactly matches the value above.
 6. Never generate a replacement key for a routine update.
 
-The Nilar/Thiha v1.1 build immediately before this baseline used a different signing certificate whose private key was lost. Therefore moving from that specific APK to the v1.4.0 permanent baseline requires one uninstall/reinstall. After the v1.4.0 baseline is installed, future builds signed with the identity above can update in place when their `versionCode` is higher.
+The v1.1 build immediately before this baseline used a different signing certificate whose private key was lost. Therefore moving from that specific APK to the v1.4.0 permanent baseline requires one uninstall/reinstall. After the v1.4.0 baseline is installed, future builds signed with the identity above can update in place when their `versionCode` is higher.
